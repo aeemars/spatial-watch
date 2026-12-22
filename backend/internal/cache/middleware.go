@@ -11,8 +11,8 @@ func Middleware() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			path := r.URL.Path
 
-			// 1. Never cache dynamic APIs or real-time WebSocket handshakes
-			if strings.HasPrefix(path, "/api/") || path == "/ws" {
+			// 1. Never cache dynamic APIs, health checks, or real-time WebSocket handshakes
+			if strings.HasPrefix(path, "/api/") || path == "/health" || path == "/ws" {
 				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, private")
 				w.Header().Set("Pragma", "no-cache")
 				w.Header().Set("Expires", "0")

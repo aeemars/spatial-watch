@@ -98,7 +98,7 @@ func main() {
 	if cfg.CookieSameSite != "none" {
 		log.Println("  ⚠️  WARNING: Cookie is NOT SameSite=None. Cross-origin requests from Cloudflare Workers/Pages")
 		log.Println("              will not send the sw_session cookie — sessions will not persist across page loads.")
-		log.Println("              Fix: set PUBLIC_BASE_URL=https://<your-pxxl-host> (or COOKIE_SAMESITE=none + COOKIE_SECURE=true).")
+		log.Println("              Fix: set PUBLIC_BASE_URL=https://<your-render-host> (or COOKIE_SAMESITE=none + COOKIE_SECURE=true).")
 	}
 
 	// Seed default data
@@ -163,10 +163,10 @@ func main() {
 	// Public room info and commentary
 	api.HandleFunc("/rooms/{roomCode}", handler.GetRoom).Methods("GET", "OPTIONS")
 	api.HandleFunc("/rooms/{roomCode}/commentary", handler.GetCommentary).Methods("GET", "OPTIONS")
-	api.HandleFunc("/health", handler.Health).Methods("GET", "OPTIONS")
+	api.HandleFunc("/health", handler.Health).Methods("GET", "HEAD", "OPTIONS")
 
 	// Health at root level too
-	r.HandleFunc("/health", handler.Health).Methods("GET", "OPTIONS")
+	r.HandleFunc("/health", handler.Health).Methods("GET", "HEAD", "OPTIONS")
 
 	// WebSocket (authenticated inside handler via sw_session cookie)
 	r.HandleFunc("/ws", handler.HandleWebSocket).Methods("GET")
@@ -192,19 +192,26 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Secondary dual-port listener: if primary is 3000, also bind 8080; if 8080, also bind 3000
-	// Guarantees container healthchecks on either standard PaaS port succeed unconditionally
-	secondaryPort := 8080
-	if cfg.Port == 8080 {
-		secondaryPort = 3000
+	// Secondary dual-port listener: disabled automatically on Render (which routes strictly
+	// to $PORT), and controllable elsewhere via ENABLE_DUAL_PORT=true|false.
+	var secondarySrv *http.Server
+	enableDualPort := !strings.EqualFold(os.Getenv("RENDER"), "true")
+	if val, ok := os.LookupEnv("ENABLE_DUAL_PORT"); ok {
+		enableDualPort = strings.EqualFold(val, "true") || val == "1"
 	}
-	secondaryAddr := fmt.Sprintf("0.0.0.0:%d", secondaryPort)
-	secondarySrv := &http.Server{
-		Addr:         secondaryAddr,
-		Handler:      r,
-		ReadTimeout:  15 * time.Minute,
-		WriteTimeout: 15 * time.Minute,
-		IdleTimeout:  60 * time.Second,
+	if enableDualPort {
+		secondaryPort := 8080
+		if cfg.Port == 8080 {
+			secondaryPort = 3000
+		}
+		secondaryAddr := fmt.Sprintf("0.0.0.0:%d", secondaryPort)
+		secondarySrv = &http.Server{
+			Addr:         secondaryAddr,
+			Handler:      r,
+			ReadTimeout:  15 * time.Minute,
+			WriteTimeout: 15 * time.Minute,
+			IdleTimeout:  60 * time.Second,
+		}
 	}
 
 	// Graceful shutdown
@@ -219,17 +226,22 @@ func main() {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer shutdownCancel()
 		srv.Shutdown(shutdownCtx)
-		secondarySrv.Shutdown(shutdownCtx)
-	}()
-
-	// Start secondary listener in background
-	go func() {
-		if err := secondarySrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("[dual-port] secondary listener (%s) info: %v", secondaryAddr, err)
+		if secondarySrv != nil {
+			secondarySrv.Shutdown(shutdownCtx)
 		}
 	}()
 
-	log.Printf("Spatial Watch listening on %s (dual-port standby on %s)", primaryAddr, secondaryAddr)
+	// Start secondary listener in background when enabled
+	if secondarySrv != nil {
+		go func() {
+			if err := secondarySrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("[dual-port] secondary listener (%s) info: %v", secondarySrv.Addr, err)
+			}
+		}()
+		log.Printf("Spatial Watch listening on %s (dual-port standby on %s)", primaryAddr, secondarySrv.Addr)
+	} else {
+		log.Printf("Spatial Watch listening on %s", primaryAddr)
+	}
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Server error: %v", err)
 	}

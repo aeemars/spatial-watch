@@ -37,6 +37,12 @@ func TestCacheMiddleware_Headers(t *testing.T) {
 			expectedPragma:       "no-cache",
 		},
 		{
+			name:                 "Root Health Endpoint Bypass",
+			path:                 "/health",
+			expectedCacheControl: "no-store, no-cache, must-revalidate, private",
+			expectedPragma:       "no-cache",
+		},
+		{
 			name:                 "WebSocket Handshake Bypass",
 			path:                 "/ws",
 			expectedCacheControl: "no-store, no-cache, must-revalidate, private",

@@ -80,6 +80,12 @@ func NewHandler(
 // Health returns service health status, active persistence engine, and cookie configuration.
 // This endpoint is public and unauthenticated — safe to expose as it contains no secrets.
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
 	persistence := "in-memory"
 	if h.RoomRepo != nil && h.RoomRepo.IsMongo() {
 		persistence = "mongodb"

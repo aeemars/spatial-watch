@@ -124,3 +124,33 @@ func TestIsValidMongoURI(t *testing.T) {
 	}
 }
 
+func TestLoad_RenderExternalURLFallback(t *testing.T) {
+	t.Setenv("PUBLIC_BASE_URL", "")
+	t.Setenv("RENDER_EXTERNAL_URL", "https://spatial-watch-backend.onrender.com")
+	t.Setenv("COOKIE_SAMESITE", "")
+	t.Setenv("COOKIE_SECURE", "")
+
+	cfg := Load()
+	if cfg.PublicBaseURL != "https://spatial-watch-backend.onrender.com" {
+		t.Errorf("PublicBaseURL = %q, want Render external URL", cfg.PublicBaseURL)
+	}
+	if cfg.CookieSameSite != "none" {
+		t.Errorf("CookieSameSite = %q, want %q", cfg.CookieSameSite, "none")
+	}
+	if !cfg.CookieSecure {
+		t.Error("Expected CookieSecure to be true for HTTPS RENDER_EXTERNAL_URL")
+	}
+}
+
+func TestLoad_ExplicitPublicBaseURLWinsOverRender(t *testing.T) {
+	t.Setenv("PUBLIC_BASE_URL", "https://api.example.com")
+	t.Setenv("RENDER_EXTERNAL_URL", "https://spatial-watch-backend.onrender.com")
+	t.Setenv("COOKIE_SAMESITE", "")
+	t.Setenv("COOKIE_SECURE", "")
+
+	cfg := Load()
+	if cfg.PublicBaseURL != "https://api.example.com" {
+		t.Errorf("PublicBaseURL = %q, want explicit PUBLIC_BASE_URL", cfg.PublicBaseURL)
+	}
+}
+

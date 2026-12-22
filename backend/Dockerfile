@@ -1,6 +1,6 @@
 # ═══════════════════════════════════════════════════════════
 # Spatial Watch — Go Backend Production Dockerfile
-# Optimized for Pxxl with Base Directory: backend
+# Optimized for Render (and Docker PaaS) with Root Directory: backend
 # ═══════════════════════════════════════════════════════════
 
 # ─── Stage 1: Builder ─────────────────────────────────────
@@ -33,10 +33,10 @@ RUN apk add --no-cache ca-certificates tzdata && \
 # Copy the compiled binary from builder
 COPY --from=builder /build/spatialwatch-server ./spatialwatch-server
 
-# Set production defaults (overridden by Pxxl env vars)
-ENV PORT=8080
+# Set production defaults (Render overrides PORT automatically; default on Render is 10000)
+ENV PORT=10000
 
-EXPOSE 8080
+EXPOSE 10000
 
 USER spatialwatch:spatialwatch
 

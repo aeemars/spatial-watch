@@ -66,11 +66,17 @@ func Load() *Config {
 		sessionDuration = 30
 	}
 
+	publicURL := getEnv("PUBLIC_BASE_URL", "")
+	if publicURL == "" {
+		// Automatically pick up Render's public HTTPS URL so cross-origin cookies work
+		// out of the box even if PUBLIC_BASE_URL isn't explicitly duplicated.
+		publicURL = getEnv("RENDER_EXTERNAL_URL", "")
+	}
+
 	cookieSameSite := strings.ToLower(strings.TrimSpace(getEnv("COOKIE_SAMESITE", "")))
 	if cookieSameSite == "" {
-		// When PUBLIC_BASE_URL is HTTPS (e.g. cloud deployment like Pxxl), default to "none"
+		// When PUBLIC_BASE_URL/RENDER_EXTERNAL_URL is HTTPS (e.g. Render), default to "none"
 		// so cross-site requests from Cloudflare Workers/Pages retain authenticated session cookies.
-		publicURL := getEnv("PUBLIC_BASE_URL", "")
 		if strings.HasPrefix(strings.ToLower(publicURL), "https://") {
 			cookieSameSite = "none"
 		} else {
@@ -85,8 +91,7 @@ func Load() *Config {
 		cookieSecure = strings.EqualFold(val, "true") || val == "1"
 	} else {
 		// By default in dev (plain HTTP on localhost), Secure is false so cookies work locally.
-		// If PUBLIC_BASE_URL starts with https://, default to true.
-		publicURL := getEnv("PUBLIC_BASE_URL", "")
+		// If public URL starts with https://, default to true.
 		if strings.HasPrefix(strings.ToLower(publicURL), "https://") {
 			cookieSecure = true
 		}
@@ -97,9 +102,8 @@ func Load() *Config {
 		cookieSecure = true
 	}
 
-	// Safety safeguard for local development: if PUBLIC_BASE_URL is plain http://localhost or http://127.0.0.1,
+	// Safety safeguard for local development: if public URL is plain http://localhost or http://127.0.0.1,
 	// and cookieSameSite is not "none", do not force Secure=true as local browsers will discard the cookie over non-TLS connections.
-	publicURL := getEnv("PUBLIC_BASE_URL", "")
 	if cookieSameSite != "none" && (strings.HasPrefix(strings.ToLower(publicURL), "http://localhost") || strings.HasPrefix(strings.ToLower(publicURL), "http://127.0.0.1")) {
 		cookieSecure = false
 	}
@@ -182,7 +186,7 @@ func Load() *Config {
 		Port:                port,
 		MongoURI:            mongoURI,
 		DatabaseName:        dbName,
-		PublicBaseURL:       getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
+		PublicBaseURL:       fallbackString(publicURL, "http://localhost:8080"),
 		CookieSecure:        cookieSecure,
 		CookieDomain:        getEnv("COOKIE_DOMAIN", ""),
 		CookieSameSite:      cookieSameSite,
@@ -278,6 +282,13 @@ func MaskMongoURI(raw string) string {
 		return scheme + userInfo + hostAndRest
 	}
 	return scheme + userInfo[:colonIdx+1] + "******" + hostAndRest
+}
+
+func fallbackString(val, fallback string) string {
+	if val != "" {
+		return val
+	}
+	return fallback
 }
 
 func getEnv(key, fallback string) string {
