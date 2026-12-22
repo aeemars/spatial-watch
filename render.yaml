@@ -1,0 +1,53 @@
+# ═══════════════════════════════════════════════════════════
+# Spatial Watch — Render Blueprint (Free Web Service)
+# Backend hosted on Render; Frontend hosted on Cloudflare
+# ═══════════════════════════════════════════════════════════
+
+services:
+  - type: web
+    name: spatial-watch-backend
+    runtime: docker
+    plan: free
+    region: frankfurt # Closest region for UTC+1 / Europe & Africa (change if needed)
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Render injects PORT (default 10000) and RENDER_EXTERNAL_URL automatically.
+      # The backend falls back to RENDER_EXTERNAL_URL when PUBLIC_BASE_URL is unset,
+      # which enables SameSite=None; Secure=true cookies for cross-origin Cloudflare requests.
+      - key: PORT
+        value: "10000"
+
+      # MongoDB Atlas connection string (required for persistence across free-tier spin-downs).
+      # Ensure Atlas Network Access allows 0.0.0.0/0 (Render free tier uses dynamic outbound IPs).
+      - key: MONGODB_URI
+        sync: false
+      - key: DATABASE_NAME
+        value: spatialwatch
+
+      # Cross-origin cookie settings for Cloudflare frontend -> Render backend
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: "none"
+
+      # Authorized Cloudflare frontend origins (comma-separated; add custom domains as needed)
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://spatial-watch.aeemarrs.workers.dev,https://spatial-watch.pages.dev
+      - key: SESSION_DURATION_DAYS
+        value: "30"
+
+      # Cloudflare R2 Object Storage (direct browser-to-R2 uploads)
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        value: spatialwatch-media
+      - key: R2_PUBLIC_URL
+        sync: false

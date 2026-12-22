@@ -4,5 +4,8 @@
 *.log
 spatialwatch-server
 backend/spatialwatch-server
+backend/spatialwatch
+backend/*.mp4
+backend/*.bin
 *.test
 *.out
